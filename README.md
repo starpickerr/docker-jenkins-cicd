@@ -38,4 +38,28 @@ pip install -r requirements-dev.txt
 pytest                        # 测试使用 fakeredis，无需真实 Redis
 ```
 
-容器化（Dockerfile / compose）、Jenkins 流水线与自动部署由后续阶段实现，相关命令会继续补充。各阶段的负责人、交付内容和截止日期见[开发计划](./开发计划.md)。
+## 使用 Docker Compose
+
+安装 Docker Engine（或 Docker Desktop）和 Docker Compose 后，在仓库根目录运行：
+
+```bash
+docker compose up -d --build
+```
+
+在运行 Docker 的机器上打开 [http://localhost:5000](http://localhost:5000)。如端口被占用，可在启动命令前加 `APP_PORT=5001`，再访问 5001 端口。Redis 只在 Compose 网络内可达。
+
+停止并重建容器时，使用 `docker compose down` 后再启动。不要给 `down` 加 `-v`：该选项会删除保存计数的 Redis 数据卷。Redis 已启用 AOF，并将数据写入具名卷。
+
+### 交接给 Jenkins
+
+应用镜像在仓库根目录构建；Jenkins 构建和演示部署使用同一台 Docker 主机时，可以把按提交 SHA 标记的本地镜像直接交给 Compose：
+
+```bash
+image="visit-counter:$(git rev-parse HEAD)"
+docker build -t "$image" .
+APP_IMAGE="$image" docker compose up -d --no-build
+```
+
+`APP_IMAGE` 是完整的应用镜像引用，`--no-build` 确保部署使用已构建的镜像。应用的 Compose 健康检查使用 `/healthz`；部署时保持 Compose 项目名不变，以继续使用原有 Redis 数据卷。
+
+Jenkins 流水线与自动部署由后续阶段实现。各阶段的负责人、交付内容和截止日期见[开发计划](./开发计划.md)。
