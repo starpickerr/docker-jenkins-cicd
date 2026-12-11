@@ -1,0 +1,40 @@
+# Jenkins 持续集成
+
+## 在 Windows 上启动
+
+打开 Docker Desktop，确认它使用 Linux 容器，在仓库根目录运行 `docker info`。首次启动时，将 `jenkins/.env.example` 复制成 `jenkins/.env`，填入自选的 `JENKINS_ADMIN_PASSWORD`，然后执行：
+
+```powershell
+Copy-Item jenkins/.env.example jenkins/.env
+# Edit jenkins/.env and set JENKINS_ADMIN_PASSWORD
+docker compose --env-file jenkins/.env -f jenkins/compose.yaml up -d --build
+docker compose --env-file jenkins/.env -f jenkins/compose.yaml logs -f controller agent
+```
+
+首次启动需要下载 Jenkins、插件和 Agent 的工具。日志出现 Jenkins 初始化完成、Agent 连接成功后，在浏览器打开 [http://localhost:8080](http://localhost:8080)，使用 `admin` 和 `jenkins/.env` 中的密码登录。如果更改了 `JENKINS_PORT`，同时更新 `JENKINS_PUBLIC_URL` 和浏览器地址。
+
+Compose 会创建 Jenkins 管理服务和名为 `docker-linux` 的 Agent。Agent 用 WebSocket 连入 Jenkins，在 Linux 容器里运行 Git、Python 3.12 和 Docker CLI，并通过 Docker Desktop 的套接字构建镜像。这个 Agent 可以控制该 Docker 引擎，适用于团队信任的分支。其他 Linux 主机的 Docker socket 若属于非 root 组，在 `.env` 中将 `DOCKER_SOCKET_GID` 设为该组的数字 GID。
+
+## GitHub 触发
+
+Jenkins 启动后会创建 `visit-counter` 多分支任务，发现 GitHub 仓库的 `develop` 和 `main`。将含有 `Jenkinsfile` 的提交推送到这两个分支之一后，可在任务页点击 **Scan Multibranch Pipeline Now** 立即扫描。默认也会定期扫描，适用于 Jenkins 只绑定本机的情况。
+
+如果演示要求 GitHub 在推送时立即通知 Jenkins，先让 Jenkins 的 HTTPS 入口能接收 GitHub 请求，将 `JENKINS_PUBLIC_URL` 改为该地址，再由有仓库管理权限的成员在 GitHub 的 **Settings → Webhooks** 增加 webhook。Payload URL 填 `https://<Jenkins 域名>/github-webhook/`，Content type 选 `application/json`，事件选 **Just the push event**。用一次推送核对 GitHub 的投递记录、Jenkins 分支扫描日志和实际构建 SHA。
+
+## 测试和镜像
+
+```mermaid
+flowchart LR
+    A[GitHub 推送] --> B[Jenkins 发现提交]
+    B --> C[检出源代码]
+    C --> D[运行 pytest]
+    D -->|失败| E[发布测试结果并结束]
+    D -->|通过| F[发布测试结果并构建 SHA 镜像]
+    F --> G[交接给部署阶段]
+```
+
+- 成功构建时，在 Jenkins 的 **Test Result** 查看 pytest 结果，核对控制台中的 `Built visit-counter:<完整 SHA>`，再用 `docker image inspect visit-counter:<完整 SHA>` 验证本机镜像。
+- 失败路径可用一次临时提交验证。把一条现有断言改成必然失败的断言，从 Jenkins 确认测试报告记录了失败、**Build image** 被跳过，再恢复该提交。
+- 部署与 Agent 使用同一个 Docker 引擎时，把控制台里的完整镜像引用传给应用 Compose 的 `APP_IMAGE`，并保持部署时的 Compose 项目名一致，以复用 Redis 数据卷。
+
+停止 Jenkins 可运行 `docker compose --env-file jenkins/.env -f jenkins/compose.yaml stop`。Jenkins 的任务、构建历史和配置保存在 Compose 的 `jenkins-home` 卷里。

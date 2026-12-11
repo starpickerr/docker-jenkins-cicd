@@ -62,4 +62,4 @@ APP_IMAGE="$image" docker compose up -d --no-build
 
 `APP_IMAGE` 是完整的应用镜像引用，`--no-build` 确保部署使用已构建的镜像。应用的 Compose 健康检查使用 `/healthz`；部署时保持 Compose 项目名不变，以继续使用原有 Redis 数据卷。
 
-Jenkins 流水线与自动部署由后续阶段实现。各阶段的负责人、交付内容和截止日期见[开发计划](./开发计划.md)。
+Jenkins 持续集成的启动和验收步骤见 [Jenkins 使用说明](./jenkins/README.md)。自动部署与回滚的交接安排见[开发计划](./开发计划.md)。

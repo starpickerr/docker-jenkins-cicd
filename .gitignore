@@ -2,6 +2,8 @@
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.ci-venv/
+reports/
 
 # Virtual env
 .venv/
@@ -10,3 +12,6 @@ venv/
 # OS
 .DS_Store
 Thumbs.db
+
+# Local Jenkins credentials
+jenkins/.env

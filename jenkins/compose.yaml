@@ -1,0 +1,39 @@
+name: visit-counter-jenkins
+
+services:
+  controller:
+    build:
+      context: .
+      dockerfile: controller.Dockerfile
+    environment:
+      CASC_JENKINS_CONFIG: /usr/share/jenkins/jenkins.yaml
+      JAVA_OPTS: -Djenkins.install.runSetupWizard=false
+      JENKINS_ADMIN_PASSWORD: ${JENKINS_ADMIN_PASSWORD:?Set JENKINS_ADMIN_PASSWORD in jenkins/.env}
+      JENKINS_PUBLIC_URL: ${JENKINS_PUBLIC_URL:-http://localhost:8080/}
+    ports:
+      - "127.0.0.1:${JENKINS_PORT:-8080}:8080"
+    volumes:
+      - jenkins-home:/var/jenkins_home
+      - agent-auth:/run/jenkins-agent-auth
+    restart: unless-stopped
+
+  agent:
+    build:
+      context: .
+      dockerfile: agent.Dockerfile
+    depends_on:
+      - controller
+    environment:
+      JENKINS_URL: http://controller:8080/
+      JENKINS_AGENT_NAME: docker-linux
+      JENKINS_WEB_SOCKET: "true"
+    group_add:
+      - "${DOCKER_SOCKET_GID:-0}"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - agent-auth:/run/jenkins-agent-auth:ro
+    restart: unless-stopped
+
+volumes:
+  jenkins-home:
+  agent-auth:

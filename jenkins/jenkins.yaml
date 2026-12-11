@@ -1,0 +1,50 @@
+jenkins:
+  numExecutors: 0
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: admin
+          password: "${JENKINS_ADMIN_PASSWORD}"
+  authorizationStrategy:
+    loggedInUsersCanDoAnything:
+      allowAnonymousRead: false
+  nodes:
+    - permanent:
+        name: docker-linux
+        remoteFS: /home/jenkins/agent
+        numExecutors: 1
+        mode: EXCLUSIVE
+        launcher: inbound
+
+unclassified:
+  location:
+    url: "${JENKINS_PUBLIC_URL}"
+
+jobs:
+  - script: |
+      multibranchPipelineJob('visit-counter') {
+        branchSources {
+          branchSource {
+            source {
+              github {
+                id('visit-counter-github')
+                repoOwner('starpickerr')
+                repository('docker-jenkins-cicd')
+                repositoryUrl('https://github.com/starpickerr/docker-jenkins-cicd')
+                configuredByUrl(false)
+                traits {
+                  gitHubBranchDiscovery {
+                    strategyId(3)
+                  }
+                }
+              }
+            }
+          }
+        }
+        triggers {
+          periodicFolderTrigger {
+            interval('5m')
+          }
+        }
+      }
