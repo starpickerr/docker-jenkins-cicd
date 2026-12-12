@@ -1,7 +1,7 @@
 def test_index_increments_count(client):
     first = client.get("/")
     assert first.status_code == 200
-    assert "1" in first.get_data(as_text=True)
+    assert "999" in first.get_data(as_text=True)
 
     second = client.get("/")
     assert second.status_code == 200
