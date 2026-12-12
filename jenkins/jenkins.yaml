@@ -44,7 +44,7 @@ jobs:
         }
         triggers {
           periodicFolderTrigger {
-            interval('5m')
+            interval('30m')
           }
         }
       }

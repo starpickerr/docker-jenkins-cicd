@@ -17,7 +17,7 @@ Compose 会创建 Jenkins 管理服务和名为 `docker-linux` 的 Agent。Agent
 
 ## GitHub 触发
 
-Jenkins 启动后会创建 `visit-counter` 多分支任务，发现 GitHub 仓库的 `develop` 和 `main`。将含有 `Jenkinsfile` 的提交推送到这两个分支之一后，可在任务页点击 **Scan Multibranch Pipeline Now** 立即扫描。默认也会定期扫描，适用于 Jenkins 只绑定本机的情况。
+Jenkins 启动后会创建 `visit-counter` 多分支任务，每 30 分钟自动扫描 GitHub 仓库中包含 `Jenkinsfile` 的分支。推送提交后，也可以在 `visit-counter` 项目页点击 **Scan Multibranch Pipeline Now**，手动发起扫描。
 
 如果演示要求 GitHub 在推送时立即通知 Jenkins，先让 Jenkins 的 HTTPS 入口能接收 GitHub 请求，将 `JENKINS_PUBLIC_URL` 改为该地址，再由有仓库管理权限的成员在 GitHub 的 **Settings → Webhooks** 增加 webhook。Payload URL 填 `https://<Jenkins 域名>/github-webhook/`，Content type 选 `application/json`，事件选 **Just the push event**。用一次推送核对 GitHub 的投递记录、Jenkins 分支扫描日志和实际构建 SHA。
 
@@ -34,7 +34,19 @@ flowchart LR
 ```
 
 - 成功构建时，在 Jenkins 的 **Test Result** 查看 pytest 结果，核对控制台中的 `Built visit-counter:<完整 SHA>`，再用 `docker image inspect visit-counter:<完整 SHA>` 验证本机镜像。
-- 失败路径可用一次临时提交验证。把一条现有断言改成必然失败的断言，从 Jenkins 确认测试报告记录了失败、**Build image** 被跳过，再恢复该提交。
 - 部署与 Agent 使用同一个 Docker 引擎时，把控制台里的完整镜像引用传给应用 Compose 的 `APP_IMAGE`，并保持部署时的 Compose 项目名一致，以复用 Redis 数据卷。
+
+## 失败演示与验收记录
+
+GitHub 上保留 `ci-test-failure` 分支用于失败演示。该分支故意把首页计数测试中的 `"1"` 改成 `"999"`。开发和部署接入从 `develop` 开始，演示分支请单独保留。
+
+首次扫描发现 `ci-test-failure` 时，Jenkins 会自动触发构建。重跑演示时，在 `visit-counter → ci-test-failure` 点击 **Build Now**。在 **Test Result** 查看失败断言，在 **Console Output** 确认 **Build image** 被跳过。
+
+| 本机 Jenkins 验收构建 | 提交 | 实际结果 |
+| --- | --- | --- |
+| `develop #3` | `3ed7969` | 3 项测试通过，生成 `visit-counter:3ed7969170ab9d197684a9a120a3ae5b8f35fd22` |
+| `ci-test-failure #1` | `5934970` | 1 项失败、2 项通过，已发布测试报告，**Build image** 被跳过，构建结果为 `FAILURE` |
+
+## 停止 Jenkins
 
 停止 Jenkins 可运行 `docker compose --env-file jenkins/.env -f jenkins/compose.yaml stop`。Jenkins 的任务、构建历史和配置保存在 Compose 的 `jenkins-home` 卷里。
