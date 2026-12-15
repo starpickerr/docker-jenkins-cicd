@@ -41,5 +41,14 @@ pipeline {
                 echo "Built ${env.IMAGE_REF}"
             }
         }
+
+        stage('Deploy') {
+            when {
+                branch pattern: 'main', comparator: 'EQUALS'
+            }
+            steps {
+                sh 'bash scripts/deploy.sh "$IMAGE_REF"'
+            }
+        }
     }
 }

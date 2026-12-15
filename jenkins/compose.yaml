@@ -32,8 +32,10 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - agent-auth:/run/jenkins-agent-auth:ro
+      - deploy-state:/var/lib/visit-counter-deploy
     restart: unless-stopped
 
 volumes:
   jenkins-home:
   agent-auth:
+  deploy-state:
