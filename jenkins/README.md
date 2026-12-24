@@ -5,7 +5,7 @@
 打开 Docker Desktop，确认它使用 Linux 容器，在仓库根目录运行 `docker info`。首次启动时，将 `jenkins/.env.example` 复制成 `jenkins/.env`，填入自选的 `JENKINS_ADMIN_PASSWORD`，然后执行：
 
 ```powershell
-Copy-Item jenkins/.env.example jenkins/.env
+if (-not (Test-Path jenkins/.env)) { Copy-Item jenkins/.env.example jenkins/.env }
 # Edit jenkins/.env and set JENKINS_ADMIN_PASSWORD
 docker compose --env-file jenkins/.env -f jenkins/compose.yaml up -d --build
 docker compose --env-file jenkins/.env -f jenkins/compose.yaml logs -f controller agent
@@ -30,11 +30,13 @@ flowchart LR
     C --> D[运行 pytest]
     D -->|失败| E[发布测试结果并结束]
     D -->|通过| F[发布测试结果并构建 SHA 镜像]
-    F --> G[交接给部署阶段]
+    F --> G{main 分支?}
+    G -->|否| H[跳过部署]
+    G -->|是| I[执行 deploy.sh 并验证健康状态和镜像 ID]
 ```
 
 - 成功构建时，在 Jenkins 的 **Test Result** 查看 pytest 结果，核对控制台中的 `Built visit-counter:<完整 SHA>`，再用 `docker image inspect visit-counter:<完整 SHA>` 验证本机镜像。
-- 部署与 Agent 使用同一个 Docker 引擎时，把控制台里的完整镜像引用传给应用 Compose 的 `APP_IMAGE`，并保持部署时的 Compose 项目名一致，以复用 Redis 数据卷。
+- 仅 `main` 自动调用 [deploy.sh](../scripts/deploy.sh)。脚本传递 `APP_IMAGE`，复用同一个 Docker 引擎中的镜像与 Redis 卷。首次扫描前请按[部署说明](../docs/deployment.md)检查端口、项目名和部署状态卷。测试或构建失败时不会进入部署。
 
 ## 失败演示与验收记录
 

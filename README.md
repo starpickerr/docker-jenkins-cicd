@@ -2,7 +2,21 @@
 
 每次打开或刷新首页，Flask 都会让 Redis 将全站访问次数加一。Docker Compose 管理网站和 Redis。Jenkins 从 GitHub 检出代码，运行测试并构建镜像，只有通过前面阶段的 `main` 分支才进入部署阶段。
 
-[启动网站](#安装与使用网站) · [运行单元测试](#本地单元测试) · [配置 Jenkins](#jenkins-安装与使用) · [复验回滚](#独立回滚测试) · [项目文件](#项目文件)
+[启动网站](#安装与使用网站) · [运行单元测试](#本地单元测试) · [配置 Jenkins](#jenkins-安装与使用) · [复验回滚](#独立回滚测试) · [集成验收](docs/acceptance.md) · [项目文件](#项目文件)
+
+```mermaid
+flowchart LR
+    Git[GitHub] -->|扫描或 Webhook| Controller
+    Browser[浏览器] -->|HTTP| App
+    subgraph Host[Docker 主机]
+        Controller[Jenkins Controller] -->|分配任务| Agent[Linux Agent]
+        Agent -->|测试通过后构建| Image[本地 SHA 镜像]
+        Image -->|main 部署| App[Flask 容器]
+        App -->|redis:6379| Redis[Redis 容器]
+        Redis -->|AOF| Volume[(redis-data 卷)]
+        Agent -->|版本与历史| State[(deploy-state 卷)]
+    end
+```
 
 ## 运行环境
 
@@ -30,10 +44,10 @@ docker compose version
 
 ### 获取项目并启动
 
-合并前使用包含部署脚本的 `feature/deploy-rollback` 分支。在空目录下执行以下命令。已有完整源码包时，进入包含 `compose.yaml` 的仓库根目录，从第三行开始执行。
+以下命令用于合并后从 `main` 复现。**合并前审核 PR 时，将第一行的 `--branch main` 换成 `--branch release/final-integration`。** 已有完整源码包时，进入包含 `compose.yaml` 的仓库根目录，从第三行开始执行。
 
 ```powershell
-git clone --branch feature/deploy-rollback https://github.com/starpickerr/docker-jenkins-cicd.git
+git clone --branch main https://github.com/starpickerr/docker-jenkins-cicd.git
 cd docker-jenkins-cicd
 docker compose up -d --build --wait --wait-timeout 90
 docker compose ps
@@ -46,6 +60,8 @@ docker compose ps
 1. 打开[首页](http://127.0.0.1:5000/)，记下数字并刷新一次。无人同时访问时，数字应恰好增加 1。
 2. 打开[健康检查](http://127.0.0.1:5000/healthz)。Flask 向 Redis 发送 `PING`，正常时返回 HTTP 200 和 `ok`，连接异常时返回 HTTP 503 和 `unavailable`。
 3. 执行 `docker compose exec -T redis redis-cli GET visits`。读数应与刷新后的页面一致，说明健康检查没有增加访问次数。
+
+也可以在 PowerShell 运行 `.\scripts\acceptance.ps1`。若启动时指定了 `-p my-project`，请运行 `.\scripts\acceptance.ps1 -Project my-project`。脚本读取实际映射端口，检查容器、AOF、卷、HTTP 和 Redis 读数。它会访问两次首页，**总计数增加 2**，运行时请暂停其他访问。成功时输出 `All 8 checks passed`。
 
 ### 验证数据持久化
 
@@ -109,14 +125,15 @@ docker compose --env-file jenkins/.env -f jenkins/compose.yaml exec -T agent tes
 
 1. 打开多分支任务 **visit-counter**。默认每 30 分钟扫描一次，点击 **Scan Multibranch Pipeline Now** 可立即扫描。推送后需要即时触发时，按 [GitHub 触发说明](jenkins/README.md#github-触发)配置 Webhook。
 2. 进入具体分支，查看最近一次构建。需要重跑时点击 **Build Now**。打开构建编号，在 **Test Result** 查看测试，在 **Console Output** 核对提交 SHA、镜像标签和跳过的阶段。
-3. 对照下表核对两个分支的预期结果。分支扫描成功仅表示 Jenkins 能发现分支，实际执行结果以该分支的构建记录为准。
+3. 对照下表核对分支的预期结果。分支扫描成功仅表示 Jenkins 能发现分支，实际执行结果以该分支的构建记录为准。
 
 | 分支 | 预期结果 |
 | --- | --- |
-| `feature/deploy-rollback` | 3 项测试通过，生成 `visit-counter:<40 位提交 SHA>` 镜像。因分支条件跳过 Deploy，构建结果为 SUCCESS |
+| `release/final-integration` 等含完整流水线的非主分支 | 3 项测试通过，生成 `visit-counter:<40 位提交 SHA>` 镜像。因分支条件跳过 Deploy |
+| 合并后的 `main` | 测试和镜像构建通过后进入 Deploy。按[部署说明](docs/deployment.md)核对实际镜像 ID、健康状态及版本记录 |
 | `ci-test-failure` | 该分支已将首次访问的预期计数设为 999，实际为 1。1 项失败、2 项通过，跳过 Build image，结果为 FAILURE。该分支没有 Deploy 阶段 |
 
-若扫描日志出现 `GitHub API rate limit exceeded`，可在额度恢复后重新扫描。若只复验上述两个分支，可新建独立的 **Multibranch Pipeline**，在 **Branch Sources** 选择 **Git**，填入克隆命令中的仓库地址。添加分支名称通配符过滤器，在 **Include** 中填入 `feature/deploy-rollback ci-test-failure`，脚本路径保留 `Jenkinsfile`。保存后查看分支构建。手动构建只能验证对应分支的流水线。
+若扫描日志出现 `GitHub API rate limit exceeded`，可在额度恢复后重新扫描。若只复验非主分支，可新建独立的 **Multibranch Pipeline**，在 **Branch Sources** 选择 **Git**，填入克隆命令中的仓库地址。添加分支名称通配符过滤器，在 **Include** 中填入 `release/final-integration ci-test-failure`，脚本路径保留 `Jenkinsfile`。保存后查看分支构建。手动构建只能验证对应分支的流水线。
 
 ### 部署与版本恢复
 
@@ -155,3 +172,4 @@ DEPLOY_STATE_DIR="$HOME/.local/state/visit-counter-tests" TEST_PORT=15555 bash s
 | 容器环境 | [Dockerfile](Dockerfile) 构建应用镜像，[compose.yaml](compose.yaml) 定义网络、端口、健康检查和数据卷 |
 | 持续集成 | [jenkins/](jenkins/) 提供 Controller、Agent 和多分支任务配置，[Jenkins 使用说明](jenkins/README.md) 介绍初始化和触发方式 |
 | 部署与回滚 | [scripts/deploy.sh](scripts/deploy.sh) 发布并恢复版本，[scripts/test-deploy.sh](scripts/test-deploy.sh) 验证隔离环境中的故障恢复 |
+| 集成验收 | [scripts/acceptance.ps1](scripts/acceptance.ps1) 检查真实容器，[验收记录](docs/acceptance.md) 区分隔离实验与正式上线检查 |

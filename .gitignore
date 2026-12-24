@@ -13,5 +13,7 @@ venv/
 .DS_Store
 Thumbs.db
 
-# Local Jenkins credentials
-jenkins/.env
+# Local Compose settings and Jenkins credentials
+.env
+.env.*
+!.env.example

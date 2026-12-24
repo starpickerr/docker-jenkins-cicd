@@ -14,7 +14,7 @@ docker compose --env-file jenkins/.env -f jenkins/compose.yaml exec -T agent doc
 docker compose --env-file jenkins/.env -f jenkins/compose.yaml exec -T agent test -w /var/lib/visit-counter-deploy
 ```
 
-Jenkins 多分支任务使用 `docker-linux`。检出后运行 pytest，成功才构建 `visit-counter:<40 位提交 SHA>`，只有分支名精确等于 `main` 才执行 `bash scripts/deploy.sh "$IMAGE_REF"`。正式仓库需先由组长安排集成。`ci-test-failure` 的旧流水线包含检出、测试和构建，尚无部署阶段，不能单独证明 `main` 上的部署拦截。
+Jenkins 多分支任务使用 `docker-linux`。检出后运行 pytest，成功才构建 `visit-counter:<40 位提交 SHA>`，只有分支名精确等于 `main` 才执行 `bash scripts/deploy.sh "$IMAGE_REF"`。正式发布时以合并后实际检出的提交为准。`ci-test-failure` 的旧流水线包含检出、测试和构建，尚无部署阶段，不能单独证明 `main` 上的部署拦截。
 
 ## 上线与故障处理
 

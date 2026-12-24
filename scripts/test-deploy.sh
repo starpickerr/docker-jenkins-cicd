@@ -46,9 +46,10 @@ docker build -q -t "$new" - <<EOF
 FROM $base
 LABEL test.version="upgrade"
 EOF
+# Only this throwaway image listens on the wrong port for the health probe.
 docker build -q -t "$bad" - <<EOF
 FROM $base
-CMD ["python", "-c", "import time; time.sleep(300)"]
+CMD ["python", "-c", "from app import create_app; create_app().run(port=5001)"]
 EOF
 
 expect_exit 2
